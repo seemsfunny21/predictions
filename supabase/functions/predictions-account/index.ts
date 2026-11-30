@@ -91,7 +91,7 @@ if(["add_event","place","vote"].includes(action)){
  if(action==="vote"&&(!uid(b.event_id)||(typeof b.side!=="string"||! /^(yes|no|s1500|s1530|s1600|s1630|s1700|s1700plus|c[0-4]|c5plus|before|after)$/.test(b.side))))throw new E("Άκυρη ψήφος.");
  if(action==="add_event")await rpc("predictions_add_event",{p_actor:a.id,p_worker:b.worker_id});
  if(action==="place")await rpc("predictions_place",{p_actor:a.id,p_ids:b.ids,p_sides:b.sides,p_stake:b.stake});
- if(action==="vote")await rpc("predictions_vote",{p_actor:a.id,p_event:b.event_id,p_side:b.side});
+ if(action==="vote"){if(b.admin_result===true){if(!a.is_admin)throw new E("Μόνο για Admin.",403);await rpc("predictions_admin_answer_event",{p_actor:a.id,p_event:b.event_id,p_side:b.side});}else await rpc("predictions_vote",{p_actor:a.id,p_event:b.event_id,p_side:b.side});}
  return reply(await compactState(a,b.state_known));
 }
 if(action==="admin_game_season"){
