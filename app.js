@@ -10,7 +10,7 @@ const validPin=x=>typeof x==="string"&&(/^\d{4,8}$/.test(x)||(x.length>=5&&x.len
 const validNewCredential=x=>validPin(x)&&x!=="1234";
 function credentialMode(...fields){const mode=el("select");mode.setAttribute("aria-label","Τύπος κωδικού");for(const [v,t] of [["pin","PIN · 4–8 ψηφία"],["password","Κωδικός · 5–15 χαρακτήρες"]]){const o=el("option",t);o.value=v;mode.append(o)}function apply(){for(const f of fields){f.value="";f.inputMode=mode.value==="pin"?"numeric":"text";f.maxLength=mode.value==="pin"?8:15;f.placeholder=mode.value==="pin"?"PIN":"Κωδικός"}}mode.onchange=apply;apply();return mode}
 const matchesMode=(value,mode)=>mode.value==="pin"?/^\d{4,8}$/.test(value):value.length>=5&&value.length<=15&&validPin(value);
-const STATE_ACTIONS=new Set(["state","place_batch","add_event","place","vote","bank","casino","custom_title","shop","departure","season","member_manage","admin_remove","admin_cancel","admin_announcement","admin_grant","manage"]);
+const STATE_ACTIONS=new Set(["state","place_batch","add_event","place","vote","bank","casino","custom_title","shop","departure","season","member_manage","admin_remove","admin_cancel","admin_announcement","admin_results","admin_grant","manage"]);
 const AVATAR_CACHE="predictions-avatars-v1",AVATAR_PREFIX="./__avatar-cache/";
 let statePartsCache=Object.create(null),stateHashes=Object.create(null),stateRequestId=0,stateAcceptedId=0,avatarCacheReady=null;
 function resetStateCache(){statePartsCache=Object.create(null);stateHashes=Object.create(null);stateAcceptedId=++stateRequestId;avatarCacheReady=null;}
@@ -269,7 +269,74 @@ function events(){const g=game();prune();if(state.announcement?.body){const anno
  {const c=card(),n=prior.filter(e=>!e.voted&&!e.settled).length;c.append(el("h3","Τι έγινε σήμερα;"),el("small",n+" ερωτήσεις απομένουν για επιβεβαίωση"),button("Σημερινά αποτελέσματα",()=>menuGo("Σημερινά αποτελέσματα"),"primary"));}
  const gains=card(),settled=(g.tickets||[]).filter(t=>t.settled_at&&new Intl.DateTimeFormat("sv-SE",{timeZone:"Europe/Athens",year:"numeric",month:"2-digit",day:"2-digit"}).format(new Date(t.settled_at))===day()),net=settled.reduce((sum,t)=>sum+Number(t.paid||0)-Number(t.stake||0),0);gains.append(el("h3","Κέρδη ημέρας"),el("p",(net>0?"+":"")+fmt(net)+" 🪙",net>=0?"profit":"muted"),el("small",settled.length+" εκκαθαρισμένα δελτία · καθαρό αποτέλεσμα"));
 }
-function todayResults(){const g=game(),prior=(g.events||[]).filter(e=>e.date===day()&&e.open_date!==day()),done=prior.filter(e=>e.voted||e.settled).length;section("Τι έγινε σήμερα;",done+"/"+prior.length+" απαντημένες");if(!state.economy_enabled){notice("Η οικονομία δεν έχει ενεργοποιηθεί.");return;}const purpose=card();purpose.style.cssText="border:2px solid #6ce0ac;background:#163b32;color:#e5fff2;padding:14px;";const purposeTitle=el("h3","📢 Απάντησε τι πραγματικά έγινε");purposeTitle.style.cssText="color:#b4ffdb;font-size:16px;font-weight:800;margin:0 0 6px;";const purposeText=el("p","Οι απαντήσεις σου είναι απαραίτητες για να εκκαθαριστούν σωστά τα δελτία και να πληρωθούν οι νικητές.");purposeText.style.cssText="margin:0;line-height:1.45;font-weight:600;";purpose.append(purposeTitle,purposeText);screen.append(purpose);notice("12:00–17:30 · Πληρωμές 17:30 · Απάντησε μόνο όταν γνωρίζεις το αποτέλεσμα.");if(!prior.length){notice("Δεν υπάρχουν σημερινές ερωτήσεις.");return;}const questions={potatoes:"🥔 Ήρθαν οι νωπές πατάτες στην ώρα τους;",customers:"🛒 Πόσοι πελάτες ήρθαν στο διάλειμμα (12:00–13:00);",statements:"📋 Πότε βγήκε η τελευταία κατάσταση;",supervisor_shout:"📢 Φώναξε κάποιος προϊστάμενος μέχρι τη λήξη του ωραρίου;",departure_time:"🏠 Ποια ώρα τελείωσε η εργασία;"};const ordered=prior.slice().sort((a,b)=>Number(a.voted||a.settled)-Number(b.voted||b.settled));for(const e of ordered){const c=card();c.style.padding="12px";c.append(el("h3",e.kind==="attendance"?"👤 Ήρθε ο/η "+e.name+";":questions[e.kind]||e.name));if(e.settled)c.append(el("p",e.result===null?"Ακυρώθηκε":(e.kind==="attendance"?(e.result==="yes"?"Ήρθε":e.result==="no"?"Δεν ήρθε":e.result):(marketOption(e,e.result)?.label||e.result)),"muted"));else if(e.voted)c.append(el("small","✓ Απαντήθηκε","profit"));else if(g.sync_ok&&e.can_vote){const grid=el("div",undefined,"odds");grid.style.gridTemplateColumns="repeat(2,minmax(0,1fr))";grid.style.gap="8px";for(const o of marketOptions(e)){const label=e.kind==="attendance"?(o.key==="yes"?"Ήρθε":o.key==="no"?"Δεν ήρθε":o.label):o.label;const btn=button(label,async()=>{if(busy)return;for(const x of grid.querySelectorAll("button"))x.disabled=true;btn.textContent="Καταχώριση…";try{await transact("vote",{event_id:e.id,side:o.key},"Σημερινά αποτελέσματα","Η ψήφος καταχωρίστηκε.");}finally{if(grid.isConnected){btn.textContent=label;for(const x of grid.querySelectorAll("button"))x.disabled=false;}}},"pick "+(o.key==="no"?"no":"yes"));btn.style.minHeight="48px";btn.style.padding="10px 6px";btn.style.whiteSpace="normal";btn.style.overflowWrap="anywhere";btn.style.fontSize="14px";grid.append(btn);}c.append(grid);}else c.append(el("small",!g.sync_ok?"Ο συγχρονισμός εκκρεμεί.":"Ψηφοφορία 12:00–17:30."));}if(done===prior.length)notice("✓ Όλες οι ερωτήσεις ολοκληρώθηκαν.");}
+let adminResultDraft=new Map();
+function todayResults(){
+ const g=game(),today=day(),now=String(g.now||"").slice(11,16),isAdmin=state.player.is_admin===true;
+ const prior=(g.events||[]).filter(e=>e.open_date!==today&&(e.date===today||(!e.settled&&e.date<today)));
+ const done=prior.filter(e=>e.settled||(!isAdmin&&e.voted)).length;
+ section("Τι έγινε σήμερα;",done+"/"+prior.length+" ολοκληρωμένες");
+ if(!state.economy_enabled){notice("Η οικονομία δεν έχει ενεργοποιηθεί.");return;}
+ const purpose=card();purpose.style.cssText="border:2px solid #6ce0ac;background:#163b32;color:#e5fff2;padding:14px;";
+ const purposeTitle=el("h3","📢 Καταχώριση πραγματικών αποτελεσμάτων");
+ purposeTitle.style.cssText="color:#b4ffdb;font-size:16px;font-weight:800;margin:0 0 6px;";
+ const purposeText=el("p",isAdmin?"Μετά τις 17:00 επίλεξε τι πραγματικά συνέβη σε κάθε ερώτηση. Η πληρωμή γίνεται αυτόματα μόλις οριστικοποιήσεις όλα τα αποτελέσματα της ημέρας.":"Τα αποτελέσματα οριστικοποιούνται από τον Admin μετά τις 17:00. Τα δελτία παραμένουν σε εκκρεμότητα μέχρι τότε.");
+ purposeText.style.cssText="margin:0;line-height:1.45;font-weight:600;";
+ purpose.append(purposeTitle,purposeText);screen.append(purpose);
+ notice("Αποτελέσματα ανά ημερομηνία · μετά τις 17:00 απαιτείται οριστικοποίηση από τον Admin.");
+ if(!prior.length){notice("Δεν υπάρχουν εκκρεμείς ερωτήσεις για καταχώριση.");return;}
+ const questions={potatoes:"🥔 Ήρθαν οι νωπές πατάτες στην ώρα τους;",customers:"🛒 Πόσοι πελάτες ήρθαν στο διάλειμμα (12:00–13:00);",statements:"📋 Πότε βγήκε η τελευταία κατάσταση;",supervisor_shout:"📢 Φώναξε κάποιος προϊστάμενος μέχρι τη λήξη του ωραρίου;",departure_time:"🏠 Ποια ώρα τελείωσε η εργασία;"};
+ const dates=[...new Set(prior.map(e=>e.date))].sort();
+ for(const targetDate of dates){
+  const events=prior.filter(e=>e.date===targetDate),pending=events.filter(e=>!e.settled);
+  const c=card();c.style.padding="12px";
+  c.append(el("h3","📅 Αποτελέσματα "+dateFmt(targetDate)));
+  for(const e of events){
+   const line=el("div",undefined,"result-entry");
+   line.style.cssText="padding:10px 0;border-top:1px solid var(--line);";
+   line.append(el("h3",e.kind==="attendance"?"👤 Ήρθε ο/η "+e.name+";":questions[e.kind]||e.name));
+   if(e.settled){
+    const label=e.result===null?"Άκυρη ερώτηση · επιστροφή":(e.kind==="attendance"?(e.result==="yes"?"Ήρθε":e.result==="no"?"Δεν ήρθε":e.result):(marketOption(e,e.result)?.label||e.result));
+    line.append(el("p","✓ "+label,"profit"));
+   }else if(isAdmin&&(targetDate<today||now>="17:00")){
+    const grid=el("div",undefined,"odds");grid.style.gridTemplateColumns="repeat(2,minmax(0,1fr))";grid.style.gap="7px";
+    for(const o of marketOptions(e)){
+     const selected=adminResultDraft.has(e.id)&&adminResultDraft.get(e.id)===o.key;
+     const b=button(o.label,()=>{adminResultDraft.set(e.id,o.key);show("Σημερινά αποτελέσματα");}, "pick "+(o.key==="no"?"no":"yes")+(selected?" selected":""));
+     b.style.minHeight="44px";b.style.whiteSpace="normal";b.style.overflowWrap="anywhere";b.setAttribute("aria-pressed",String(selected));grid.append(b);
+    }
+    const voidSelected=adminResultDraft.has(e.id)&&adminResultDraft.get(e.id)===null;
+    const voidButton=button("Άκυρη ερώτηση · επιστροφή",()=>{adminResultDraft.set(e.id,null);show("Σημερινά αποτελέσματα");},"secondary");
+    voidButton.style.gridColumn="1/-1";voidButton.setAttribute("aria-pressed",String(voidSelected));grid.append(voidButton);
+    line.append(grid,el("small",adminResultDraft.has(e.id)?"Επιλογή: "+(adminResultDraft.get(e.id)===null?"Άκυρη":marketOption(e,adminResultDraft.get(e.id))?.label||"—"):"Επίλεξε το πραγματικό αποτέλεσμα."));
+   }else if(e.voted){
+    line.append(el("small",isAdmin?"Υπάρχουν ψήφοι · απαιτείται τελική καταχώριση Admin.":"✓ Η ψήφος καταχωρίστηκε · αναμονή οριστικοποίησης από τον Admin.","profit"));
+   }else if(g.sync_ok&&e.can_vote&&now<"17:30"){
+    const grid=el("div",undefined,"odds");grid.style.gridTemplateColumns="repeat(2,minmax(0,1fr))";grid.style.gap="8px";
+    for(const o of marketOptions(e)){
+     const label=e.kind==="attendance"?(o.key==="yes"?"Ήρθε":o.key==="no"?"Δεν ήρθε":o.label):o.label;
+     const btn=button(label,()=>transact("vote",{event_id:e.id,side:o.key},"Σημερινά αποτελέσματα","Η ψήφος καταχωρίστηκε."),"pick "+(o.key==="no"?"no":"yes"));
+     btn.style.minHeight="48px";btn.style.padding="10px 6px";btn.style.whiteSpace="normal";btn.style.overflowWrap="anywhere";btn.style.fontSize="14px";grid.append(btn);
+    }
+    line.append(grid);
+   }else{
+    line.append(el("small",!g.sync_ok?"Ο συγχρονισμός εκκρεμεί.":"Αναμονή τελικής καταχώρισης αποτελέσματος από τον Admin."));
+   }
+   c.append(line);
+  }
+  if(isAdmin&&pending.length&&(targetDate<today||now>="17:00")){
+   const ready=pending.every(e=>adminResultDraft.has(e.id));
+   const submit=button("Οριστικοποίηση και πληρωμή",()=>{
+    if(busy||!pending.every(e=>adminResultDraft.has(e.id)))return;
+    const results=pending.map(e=>({event_id:e.id,result:adminResultDraft.get(e.id)}));
+    adminActionDialog("admin_results","Οριστικοποίηση αποτελεσμάτων","Επιβεβαίωσε με το PIN Admin. Θα καταχωριστούν "+results.length+" αποτελέσματα για "+dateFmt(targetDate)+" και θα πληρωθούν μία φορά τα δελτία που ολοκληρώνονται.",{target_date:targetDate,results},false,"Σημερινά αποτελέσματα");
+   },"primary");
+   submit.disabled=!ready||busy;c.append(el("small",ready?"Έτοιμα όλα τα αποτελέσματα της ημέρας.":"Επίλεξε έκβαση σε όλες τις ερωτήσεις για να συνεχίσεις."),submit);
+  }else if(!isAdmin&&pending.length){
+   c.append(el("small","Τα δελτία δεν ακυρώνονται. Παραμένουν εκκρεμή μέχρι την οριστικοποίηση από τον Admin."));
+  }
+ }
+ if(done===prior.length&&prior.length)notice("✓ Όλες οι ερωτήσεις ολοκληρώθηκαν.");
+}
 function marketReturn(amount,chosen){let num=BigInt(amount),den=1n;for(const e of chosen){const o=marketOption(e,picks.get(e.id));if(!o)return 0;num*=BigInt(Math.round(Number(o.odds)*100));den*=100n;}return Math.min(10000,Number(num/den));}
 let ticketBatchDraft=null;
 function ticketDraftFor(chosen){
@@ -738,9 +805,9 @@ function chatPage(){
  }
  chatView={alive,load,updateInbox};lock();updateInbox();load(true);
 }
-function adminActionDialog(action,label,description,payload,withBody=false){
+function adminActionDialog(action,label,description,payload,withBody=false,nextScreen="Εργαλεία Admin"){
  if(resetOpen||busy||!state?.player?.is_admin)return;
- const key="predictions-admin-action:"+state.player.id+":"+action+":"+(payload.event_id||"global");let pending=null;
+ const key="predictions-admin-action:"+state.player.id+":"+action+":"+(payload.target_date||payload.event_id||"global");let pending=null;
  try{const saved=localStorage.getItem(key);if(saved)pending=JSON.parse(saved);}catch{notice("Δεν είναι διαθέσιμη η ασφαλής αποθήκευση αιτήματος.");return;}
  resetOpen=true;const m=el("div",undefined,"modal"),c=el("div",undefined,"card"),pin=pinField("adminActionPin","PIN ή κωδικός Admin"),err=el("p","","feedback"),body=el("textarea");document.body.append(m);m.append(c);
  body.rows=4;body.maxLength=1000;body.placeholder="Κείμενο ανακοίνωσης";body.value=pending?.body||"";body.disabled=!!pending;
@@ -752,7 +819,7 @@ function adminActionDialog(action,label,description,payload,withBody=false){
   const existing=!!pending;
   if(!pending){try{pending={...payload,request_id:crypto.randomUUID(),...(withBody?{body:value}:{})};localStorage.setItem(key,JSON.stringify(pending));}catch{pending=null;err.textContent="Αδυναμία ασφαλούς αποθήκευσης αιτήματος.";return;}}
   inFlight=true;busy=true;revision++;submit.disabled=cancel.disabled=body.disabled=true;
-  try{state=await api(action,{...pending,admin_pin:pin.value});try{localStorage.removeItem(key);}catch{}inFlight=false;close();clock();show("Εργαλεία Admin");notice("Η ενέργεια ολοκληρώθηκε.");}
+  try{state=await api(action,{...pending,admin_pin:pin.value});try{localStorage.removeItem(key);}catch{}inFlight=false;close();clock();show(nextScreen);notice("Η ενέργεια ολοκληρώθηκε.");}
   catch(e){if(!existing&&e.status&&e.status<500){try{localStorage.removeItem(key);pending=null;}catch{}}err.textContent=e.message+(pending?" · Επανάλαβε το ίδιο αίτημα.":"");submit.textContent=pending?"Επανάληψη ίδιου αιτήματος":"Επιβεβαίωση";}
   finally{pin.value="";inFlight=false;busy=false;submit.disabled=cancel.disabled=false;body.disabled=!!pending;}
  },"primary");
@@ -1057,7 +1124,7 @@ async function refresh(draw=false){
  state=next;rememberLoginProfiles(state);
  if(state.player.status==="pending"){if(draw||oldStatus!=="pending")pending();return;}
  toggleGame(true);void checkStartupPush();$("profileButton").replaceChildren(avatar(state.player));clock();updateInboxBadges();if(chatView?.alive())chatView.updateInbox?.();
- if(draw||oldStatus!=="approved"){const key=new URLSearchParams(location.search).get("open"),routes={events:"Γεγονότα",tickets:"Δελτίο",bank:"Τράπεζα",profile:"Προφίλ",admin:"Διαχείριση",chat:"Chat",...(window.self!==window.top?{adminTools:"Εργαλεία Admin"}:{})};if(key&&routes[key]){const u=new URL(location.href);u.searchParams.delete("open");history.replaceState(null,"",u);if(key==="profile")profileTarget=null;show(["admin","adminTools"].includes(key)&&!state.player.is_admin?"Γεγονότα":routes[key]);}else show(tab);}
+ if(draw||oldStatus!=="approved"){const key=new URLSearchParams(location.search).get("open"),routes={events:"Γεγονότα",tickets:"Δελτίο",bank:"Τράπεζα",profile:"Προφίλ",admin:"Διαχείριση",chat:"Chat",...(window.self!==window.top?{adminTools:"Εργαλεία Admin"}:{})};if(key&&routes[key]){const u=new URL(location.href);u.searchParams.delete("open");history.replaceState(null,"",u);if(key==="profile")profileTarget=null;show(["admin","adminTools"].includes(key)&&!state.player.is_admin?"Γεγονότα":routes[key]);}else{const currentDay=state.game?.open_date||"",localClock=String(state.game?.now||"").slice(11,16),needsResults=state.player.is_admin&&(state.game?.events||[]).some(e=>e.open_date!==currentDay&&!e.settled&&(e.date<currentDay||(e.date===currentDay&&localClock>="17:00")));show(needsResults?"Σημερινά αποτελέσματα":tab);}}
  else if(!["INPUT","SELECT","TEXTAREA"].includes(document.activeElement?.tagName)){
  const gChanged=oldGame!==JSON.stringify(state.game),bChanged=oldBank!==JSON.stringify(state.bank),sChanged=oldShop!==JSON.stringify(state.shop),dChanged=oldDeparture!==JSON.stringify(state.departure);
  if((tab==="Διαχείριση"&&(oldAccounts!==JSON.stringify(state.accounts)||gChanged))||((tab==="Καζίνο"||tab==="Γεγονότα")&&oldCasino!==JSON.stringify(state.casino))||((tab==="Γεγονότα"||tab==="Σημερινά αποτελέσματα")&&(gChanged||oldAnnouncement!==JSON.stringify(state.announcement)))||(tab==="Δελτίο"&&gChanged)||(tab==="Κατάταξη"&&(gChanged||sChanged||oldPlayers!==JSON.stringify(state.players)))||(tab==="Τράπεζα"&&bChanged)||((tab==="Προφίλ"||tab==="Μέλη")&&(gChanged||sChanged||oldPlayers!==JSON.stringify(state.players)))||((tab==="Τρόπαια"||tab==="Κατάστημα")&&sChanged)||(tab==="Παραιτήσεις"&&dChanged))show(tab);
