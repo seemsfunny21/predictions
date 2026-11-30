@@ -279,10 +279,10 @@ function todayResults(){
  const purpose=card();purpose.style.cssText="border:2px solid #6ce0ac;background:#163b32;color:#e5fff2;padding:14px;";
  const purposeTitle=el("h3","📢 Καταχώριση πραγματικών αποτελεσμάτων");
  purposeTitle.style.cssText="color:#b4ffdb;font-size:16px;font-weight:800;margin:0 0 6px;";
- const purposeText=el("p",isAdmin?"Μετά τις 17:00 επίλεξε τι πραγματικά συνέβη σε κάθε ερώτηση. Η πληρωμή γίνεται αυτόματα μόλις οριστικοποιήσεις όλα τα αποτελέσματα της ημέρας.":"Τα αποτελέσματα οριστικοποιούνται από τον Admin μετά τις 17:00. Τα δελτία παραμένουν σε εκκρεμότητα μέχρι τότε.");
+ const purposeText=el("p",isAdmin?"Επίλεξε την πραγματική απάντηση σε κάθε ερώτηση. Κάθε επιλογή οριστικοποιεί αμέσως την ερώτηση και πιστώνει αυτόματα όσα δελτία ολοκληρώνονται.":"Οι απαντήσεις καταχωρίζονται από τον Admin μετά τις 17:00. Τα δελτία παραμένουν σε εκκρεμότητα μέχρι τότε.");
  purposeText.style.cssText="margin:0;line-height:1.45;font-weight:600;";
  purpose.append(purposeTitle,purposeText);screen.append(purpose);
- notice("Αποτελέσματα ανά ημερομηνία · μετά τις 17:00 απαιτείται οριστικοποίηση από τον Admin.");
+ notice(isAdmin?"Πάτησε την πραγματική απάντηση σε κάθε ερώτηση. Δεν χρειάζεται PIN ή δεύτερη οριστικοποίηση.":"Αναμονή καταχώρισης των πραγματικών αποτελεσμάτων από τον Admin.");
  if(!prior.length){notice("Δεν υπάρχουν εκκρεμείς ερωτήσεις για καταχώριση.");return;}
  const questions={potatoes:"🥔 Ήρθαν οι νωπές πατάτες στην ώρα τους;",customers:"🛒 Πόσοι πελάτες ήρθαν στο διάλειμμα (12:00–13:00);",statements:"📋 Πότε βγήκε η τελευταία κατάσταση;",supervisor_shout:"📢 Φώναξε κάποιος προϊστάμενος μέχρι τη λήξη του ωραρίου;",departure_time:"🏠 Ποια ώρα τελείωσε η εργασία;"};
  const dates=[...new Set(prior.map(e=>e.date))].sort();
@@ -300,16 +300,13 @@ function todayResults(){
    }else if(isAdmin&&(targetDate<today||now>="17:00")){
     const grid=el("div",undefined,"odds");grid.style.gridTemplateColumns="repeat(2,minmax(0,1fr))";grid.style.gap="7px";
     for(const o of marketOptions(e)){
-     const selected=adminResultDraft.has(e.id)&&adminResultDraft.get(e.id)===o.key;
-     const b=button(o.label,()=>{adminResultDraft.set(e.id,o.key);show("Σημερινά αποτελέσματα");}, "pick "+(o.key==="no"?"no":"yes")+(selected?" selected":""));
-     b.style.minHeight="44px";b.style.whiteSpace="normal";b.style.overflowWrap="anywhere";b.setAttribute("aria-pressed",String(selected));grid.append(b);
+     const label=e.kind==="attendance"?(o.key==="yes"?"Ήρθε":o.key==="no"?"Δεν ήρθε":o.label):o.label;
+     const b=button(label,()=>transact("vote",{event_id:e.id,side:o.key,admin_result:true},"Σημερινά αποτελέσματα","Το αποτέλεσμα καταχωρίστηκε. Τα δελτία που ολοκληρώθηκαν πιστώθηκαν αυτόματα."),"pick "+(o.key==="no"?"no":"yes"));
+     b.style.minHeight="48px";b.style.padding="10px 6px";b.style.whiteSpace="normal";b.style.overflowWrap="anywhere";b.style.fontSize="14px";grid.append(b);
     }
-    const voidSelected=adminResultDraft.has(e.id)&&adminResultDraft.get(e.id)===null;
-    const voidButton=button("Άκυρη ερώτηση · επιστροφή",()=>{adminResultDraft.set(e.id,null);show("Σημερινά αποτελέσματα");},"secondary");
-    voidButton.style.gridColumn="1/-1";voidButton.setAttribute("aria-pressed",String(voidSelected));grid.append(voidButton);
-    line.append(grid,el("small",adminResultDraft.has(e.id)?"Επιλογή: "+(adminResultDraft.get(e.id)===null?"Άκυρη":marketOption(e,adminResultDraft.get(e.id))?.label||"—"):"Επίλεξε το πραγματικό αποτέλεσμα."));
+    line.append(grid,el("small","Επίλεξε τι συνέβη πραγματικά. Η ερώτηση κλείνει αμέσως."));
    }else if(e.voted){
-    line.append(el("small",isAdmin?"Υπάρχουν ψήφοι · απαιτείται τελική καταχώριση Admin.":"✓ Η ψήφος καταχωρίστηκε · αναμονή οριστικοποίησης από τον Admin.","profit"));
+    line.append(el("small",isAdmin?"Η προσωπική σου ψήφος καταχωρίστηκε.":"✓ Η ψήφος καταχωρίστηκε · αναμονή οριστικοποίησης από τον Admin.","profit"));
    }else if(g.sync_ok&&e.can_vote&&now<"17:30"){
     const grid=el("div",undefined,"odds");grid.style.gridTemplateColumns="repeat(2,minmax(0,1fr))";grid.style.gap="8px";
     for(const o of marketOptions(e)){
@@ -323,16 +320,8 @@ function todayResults(){
    }
    c.append(line);
   }
-  if(isAdmin&&pending.length&&(targetDate<today||now>="17:00")){
-   const ready=pending.every(e=>adminResultDraft.has(e.id));
-   const submit=button("Οριστικοποίηση και πληρωμή",()=>{
-    if(busy||!pending.every(e=>adminResultDraft.has(e.id)))return;
-    const results=pending.map(e=>({event_id:e.id,result:adminResultDraft.get(e.id)}));
-    adminActionDialog("admin_results","Οριστικοποίηση αποτελεσμάτων","Επιβεβαίωσε με το PIN Admin. Θα καταχωριστούν "+results.length+" αποτελέσματα για "+dateFmt(targetDate)+" και θα πληρωθούν μία φορά τα δελτία που ολοκληρώνονται.",{target_date:targetDate,results},false,"Σημερινά αποτελέσματα");
-   },"primary");
-   submit.disabled=!ready||busy;c.append(el("small",ready?"Έτοιμα όλα τα αποτελέσματα της ημέρας.":"Επίλεξε έκβαση σε όλες τις ερωτήσεις για να συνεχίσεις."),submit);
-  }else if(!isAdmin&&pending.length){
-   c.append(el("small","Τα δελτία δεν ακυρώνονται. Παραμένουν εκκρεμή μέχρι την οριστικοποίηση από τον Admin."));
+  if(!isAdmin&&pending.length){
+   c.append(el("small","Τα δελτία παραμένουν σε εκκρεμότητα μέχρι την καταχώριση του πραγματικού αποτελέσματος από τον Admin."));
   }
  }
  if(done===prior.length&&prior.length)notice("✓ Όλες οι ερωτήσεις ολοκληρώθηκαν.");
