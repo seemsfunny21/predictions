@@ -275,7 +275,7 @@ function todayResults(){
  const prior=(g.events||[]).filter(e=>e.open_date!==today&&(e.date===today||(!e.settled&&e.date<today)));
  const done=prior.filter(e=>e.settled||(!isAdmin&&e.voted)).length;
  section("Τι έγινε σήμερα;",done+"/"+prior.length+" ολοκληρωμένες");
- if(!state.economy_enabled){notice("Η οικονομία δεν έχει ενεργοποιηθεί.");return;}
+ if(!state.economy_enabled&&!isAdmin){notice("Η οικονομία δεν έχει ενεργοποιηθεί.");return;}
  const purpose=card();purpose.style.cssText="border:2px solid #6ce0ac;background:#163b32;color:#e5fff2;padding:14px;";
  const purposeTitle=el("h3","📢 Καταχώριση πραγματικών αποτελεσμάτων");
  purposeTitle.style.cssText="color:#b4ffdb;font-size:16px;font-weight:800;margin:0 0 6px;";
