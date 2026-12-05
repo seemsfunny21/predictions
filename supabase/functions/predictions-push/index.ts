@@ -118,6 +118,7 @@ async function dispatchNativeFcm(dispatchSecret:string){
    });
    const result=await response.json();
    if(!response.ok||!result?.ok)throw new Error("Native FCM dispatch failed ("+response.status+")");
+   if(Number(result.failed||0)>0&&Number(result.sent||0)===0)throw new Error("No native FCM device accepted the notification.");
    const {error:markError}=await db.from("predictions_push_queue").update({fcm_sent_at:new Date().toISOString(),fcm_claimed_at:null}).eq("id",q.id);
    if(markError)throw markError;
    sent+=Number(result.sent||0);failed+=Number(result.failed||0);
