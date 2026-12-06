@@ -110,6 +110,7 @@ if(action==="admin_economy"){
  const apply=b.apply===true;
  if(b.weekly!=null&&(!Number.isSafeInteger(b.weekly)||b.weekly<500||b.weekly>5000))throw new E("Εβδομαδιαία πίστωση 500–5.000.");
  if(b.pace!=null&&(!Number.isFinite(b.pace)||b.pace<1||b.pace>3))throw new E("Μη έγκυρη δυσκολία.");
+ if(b.casino_limit!=null&&(!Number.isSafeInteger(b.casino_limit)||b.casino_limit<100||b.casino_limit>2000))throw new E("Ημερήσιο όριο καζίνο 100–2.000.");
  let h=null;
  if(apply){
   if(!validPin(b.admin_pin)||typeof b.expected!=="string"||! /^[a-f0-9]{32}$/.test(b.expected))throw new E("Απαιτείται PIN και προεπισκόπηση.",403);
@@ -117,7 +118,7 @@ if(action==="admin_economy"){
   const admin=(await rpc("predictions_lookup",{p_name:a.nickname}))[0];if(!admin)throw new E("Δεν επιτρέπεται.",403);
   h=await pinHash(b.admin_pin,admin.pin_salt);if(!equal(h,admin.pin_hash))throw new E("Λάθος PIN Admin.",403);
  }
- return reply(await rpc("predictions_admin_economy",{p_actor:a.id,p_weekly:b.weekly??null,p_pace:b.pace??null,p_apply:apply,p_expected:apply?b.expected:null,p_admin_hash:h}));
+ return reply(await rpc("predictions_admin_economy",{p_actor:a.id,p_weekly:b.weekly??null,p_pace:b.pace??null,p_apply:apply,p_expected:apply?b.expected:null,p_admin_hash:h,p_casino_limit:b.casino_limit??null}));
 }
 if(action==="admin_stats"){if(!a.is_admin)throw new E("Μόνο για Admin.",403);if(![0,7,30,90].includes(b.days)||!["all","winter","summer"].includes(b.season))throw new E("Άκυρο φίλτρο.");return reply(await rpc("predictions_admin_stats",{p_actor:a.id,p_days:b.days,p_season:b.season}));}
 if(action==="bank"){
