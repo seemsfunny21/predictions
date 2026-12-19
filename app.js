@@ -52,18 +52,6 @@ function toggleGame(yes){if(!yes)document.getElementById("startup-push-notice")?
 function feedback(t){const f=$("feedback");if(f)f.textContent=t;}
 let authPinTimer=null;
 function cancelAuthPin(){if(authPinTimer!==null){clearTimeout(authPinTimer);authPinTimer=null;}}
-const LOGIN_PHOTO_INDEX="predictions-login-photo-index-v1";
-function rememberLoginProfiles(snapshot){
- if(snapshot?.player?.status!=="approved")return;
- try{const map=Object.create(null);for(const p of (snapshot.players||[]).slice(0,100))if(typeof p.nickname==="string"&&isAvatarPart("avatar:"+p.id)&&typeof p.avatar==="string")map[p.nickname]=p.id;
- localStorage.setItem(LOGIN_PHOTO_INDEX,JSON.stringify(map));}catch{}
-}
-function loginAvatar(p){
- const holder=el("span",String(p.nickname||"?").slice(0,1).toUpperCase(),"login-avatar login-initial");
- try{const map=JSON.parse(localStorage.getItem(LOGIN_PHOTO_INDEX)||"{}"),key="avatar:"+map[p.nickname];
- if(isAvatarPart(key)&&"caches" in globalThis)void (async()=>{try{const cache=await caches.open(AVATAR_CACHE),response=await cache.match(avatarUrl(key));if(!response)return;const data=await response.json();if(!validCachedAvatar(key,data.hash,data.data)||!holder.isConnected)return;const img=el("img",undefined,"login-avatar");img.src=data.data;img.alt="";holder.replaceWith(img);}catch{}})();
- }catch{}return holder;
-}
 function authForm(error=""){
  cancelAuthPin();toggleGame(false);auth.replaceChildren();
  const c=el("section",undefined,"card auth-card"),f=el("p",error,"feedback");f.id="feedback";
@@ -82,16 +70,16 @@ function authForm(error=""){
    name.disabled=!(data.staff||[]).length;if(name.disabled)f.textContent="Δεν υπάρχουν διαθέσιμες εγγραφές. Επικοινώνησε με τον Admin.";
   }catch(err){if(form.isConnected)f.textContent=err.message;}})();return;
  }
- c.append(button("＋ Νέα εγγραφή",()=>{if(!busy){authMode="register";authForm();}},"primary"),el("h2","Επίλεξε προφίλ"));
- const grid=el("div",undefined,"login-profiles"),loading=el("p","Φόρτωση προφίλ…","muted"),panel=el("div",undefined,"login-pin-panel");grid.append(loading);
- c.append(grid,panel,f);
+ try{localStorage.removeItem("predictions-login-photo-index-v1");}catch{}
+ c.append(button("＋ Νέα εγγραφή",()=>{if(!busy){authMode="register";authForm();}},"primary"),el("h2","Σύνδεση"));
+ const panel=el("div",undefined,"login-pin-panel");
+ c.append(panel,f);
  let selected=null,manual=false;
  const sharedPinLengths="work-directory:pin-length-v1";
  function rememberedLength(nickname){try{const m=JSON.parse(localStorage.getItem(sharedPinLengths)||"{}");const n=m[nickname];return Number.isInteger(n)&&n>=4&&n<=8?n:0}catch{return 0}}
  function rememberLoginLength(nickname,n){try{const m=Object.assign(Object.create(null),JSON.parse(localStorage.getItem(sharedPinLengths)||"{}"));m[nickname]=n;localStorage.setItem(sharedPinLengths,JSON.stringify(m))}catch{}}
  function renderPin(p){
   cancelAuthPin();selected=p;manual=!p;panel.replaceChildren();f.textContent="";
-  for(const b of grid.children)b.setAttribute("aria-pressed",String(!!p&&b.dataset?.profile===p.nickname));
   const form=el("form"),pin=pinField("loginPin","PIN"),submit=el("button","Σύνδεση","secondary");
   const mode=credentialMode(pin);mode.addEventListener("change",cancelAuthPin);submit.type="submit";pin.setAttribute("aria-label","PIN ή κωδικός");pin.autocomplete="off";
   let name=null;if(manual){name=el("input");name.placeholder="Το όνομά σου";name.maxLength=40;name.autocomplete="username";name.setAttribute("aria-label","Όνομα");form.append(name);}else form.append(el("h3",p.nickname));
@@ -110,15 +98,7 @@ function authForm(error=""){
   if(manual)name.oninput=()=>cancelAuthPin();
   if(manual)name.focus();else pin.focus();
  }
- c.append(button("Σύνδεση με όνομα / αναμονή έγκρισης",()=>{if(!busy)renderPin(null);},"secondary"));
- async function load(){
-  try{const result=await api("login_profiles");if(!grid.isConnected)return;grid.replaceChildren();
-   const list=Array.isArray(result.profiles)?result.profiles:[];
-   for(const p of list){if(typeof p.nickname!=="string")continue;const b=button("",()=>{if(!busy)renderPin(p);},"login-profile");b.dataset.profile=p.nickname;b.setAttribute("aria-pressed","false");b.append(loginAvatar(p),el("span",p.nickname));grid.append(b);}
-   if(!grid.children.length)grid.append(el("p","Δεν υπάρχουν ακόμη εγκεκριμένα προφίλ.","muted"));
-  }catch(err){if(!grid.isConnected)return;grid.replaceChildren(el("p","Δεν φορτώθηκαν τα προφίλ.","muted"),button("Επανάληψη",load,"secondary"));}
- }
- if(!token)load();else loading.textContent="Έλεγχος σύνδεσης…";
+ if(!token)renderPin(null);else panel.append(el("p","Έλεγχος σύνδεσης…","muted"));
 }
 async function logout(){if(busy)return;busy=true;revision++;try{try{if(token)await disablePush();}catch{}try{if(token)await api("logout");}catch{}setToken("");state=null;chatView=null;picks.clear();ticketBatchDraft=null;menuHistory.length=0;predictionsNavReady=false;predictionsNavDepth=0;predictionsOverlay=null;predictionsClosingEntry=false;profileTarget=null;giftTarget=null;shopTab="menu";giftGroup="general";tab="Γεγονότα";authForm();}finally{busy=false;}}
 function registrationCountdown(p,node,done){
@@ -1112,7 +1092,7 @@ async function refresh(draw=false){
  try{
  const oldStatus=state?.player?.status,oldCasino=JSON.stringify(state?.casino),oldGame=JSON.stringify(state?.game),oldBank=JSON.stringify(state?.bank),oldShop=JSON.stringify(state?.shop),oldPlayers=JSON.stringify(state?.players),oldDeparture=JSON.stringify(state?.departure),oldAnnouncement=JSON.stringify(state?.announcement),oldAccounts=JSON.stringify(state?.accounts);
  const next=await api("state");if(started!==revision||sessionToken!==token||resetOpen||(!draw&&busy))return;
- state=next;rememberLoginProfiles(state);
+ state=next;
  if(state.player.status==="pending"){if(draw||oldStatus!=="pending")pending();return;}
  toggleGame(true);void checkStartupPush();$("profileButton").replaceChildren(avatar(state.player));clock();updateInboxBadges();if(chatView?.alive())chatView.updateInbox?.();
  if(draw||oldStatus!=="approved"){const key=new URLSearchParams(location.search).get("open"),routes={events:"Γεγονότα",tickets:"Δελτίο",bank:"Τράπεζα",profile:"Προφίλ",admin:"Διαχείριση",chat:"Chat",...(window.self!==window.top?{adminTools:"Εργαλεία Admin"}:{})};if(key&&routes[key]){const u=new URL(location.href);u.searchParams.delete("open");history.replaceState(null,"",u);if(key==="profile")profileTarget=null;show(["admin","adminTools"].includes(key)&&!state.player.is_admin?"Γεγονότα":routes[key]);}else{const currentDay=state.game?.open_date||"",localClock=String(state.game?.now||"").slice(11,16),needsResults=state.player.is_admin&&(state.game?.events||[]).some(e=>e.open_date!==currentDay&&!e.settled&&(e.date<currentDay||(e.date===currentDay&&localClock>="17:00")));show(needsResults?"Σημερινά αποτελέσματα":tab);}}

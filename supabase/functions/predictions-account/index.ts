@@ -54,12 +54,6 @@ async function compactState(a:any,known:any){
 Deno.serve(async req=>{if(req.method==="OPTIONS")return new Response(null,{status:204,headers});if(req.method!=="POST")return reply({error:"Method not allowed"},405);try{
 const raw=await req.text();if(raw.length>140000)throw new E("Πολύ μεγάλο αίτημα.",413);const b=JSON.parse(raw),action=b.action;
 
-if(action==="login_profiles"){
- const ip=await sha(String(req.headers.get("cf-connecting-ip")||req.headers.get("x-real-ip")||"unknown"));
- await limit("profiles:"+ip,30,15);
- const profiles=await rest("GET","predictions_accounts?select=nickname&status=eq.approved&is_bot=eq.false&order=nickname.asc&limit=100");
- return reply({profiles});
-}
 if(action==="registration_options"){
  const ip=await sha(String(req.headers.get("cf-connecting-ip")||req.headers.get("x-real-ip")||"unknown"));
  await limit("registration-options:"+ip,30,15);
